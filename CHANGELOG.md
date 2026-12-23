@@ -6,12 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- `login` signs in through the browser: choose one project, and whether the tool may only read. The sign-in is kept in a file that only you can read, is renewed when needed, and is ended by `logout`.
+- `--api-key`, `OBJECTIFY_API_KEY` and `OBJECTIFY_API_URL` for one command, and `OBJECTIFY_CONFIG_DIR` for a second sign-in.
+- `schema pull`, `schema diff` and `schema push`: the tables, columns and policies of a project as a file.
+- `types`: TypeScript types for all tables.
+- `import` and `export`: records as CSV or JSON.
+- `records update`, `files upload` (large files too), `keys rotate` and `logs`.
+- Tables can be given by name, not only by id.
+- Requests are repeated when the API is busy, without writing twice.
+
+### Changed
+
+- `objects` is now `records`. The old name still works.
+- `keys` works with the project you are signed in to, and `keys create` needs `--scopes`. It prints only the key to the standard output.
+- `files download` without `--output` prints only the link.
+- `schema get` takes a table name and shows the columns.
+- Needs Node.js 20.3 or later.
+
+### Removed
+
+- `tenants`, `login --email`, `login --admin-key`, `schema export` and `keys --tenant`. None of them worked with a project. Each now says what to use.
+
 ### Fixed
 
 - `logout` no longer crashes with `require is not defined`; it clears the stored token.
-- `tenants create` takes `--tenant-id` (the only field the API accepts; `--name`/`--slug` never worked) and prints the new tenant's API key.
 - `keys create` prints the new key's id and one-time token instead of `undefined`.
 - `objects search --filter` sends `property_id`, and values may contain `=`.
-- `tenants list`, `files list`, `objects list` and `objects search` render their tables again.
+- `files list`, `objects list` and `objects search` render their tables again.
 - Every error now exits with code 1.
-- Owner login no longer hangs when the password and newline arrive together (paste or pipe), and no longer echoes the password.

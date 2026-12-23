@@ -1,69 +1,84 @@
 import { Command } from 'commander';
-import ora from 'ora';
-import { get, post, del } from '../api.js';
-import { getActiveTenant } from '../config.js';
-import { printTable, printJson, printSuccess, printError } from '../utils/output.js';
+import { del, get, post } from '../api.js';
+import { run } from '../run.js';
+import { oldOption } from '../utils/moved.js';
+import { note, printJson, printSuccess, printTable } from '../utils/output.js';
 
-export const keysCmd = new Command('keys').description('Manage API keys (admin)');
+export const keysCmd = new Command('keys').description('API keys of the project. Changes need a full-access key');
 
-function tid(opts: { tenant?: string }): string {
-  const t = opts.tenant || getActiveTenant();
-  if (!t) {
-    printError('No active tenant. Use --tenant or `objectify tenants switch <id>`');
-    process.exit(1);
-  }
-  return t;
+const list = (value: string) => value.split(',').map((part) => part.trim());
+
+/** Keys belong to the project this tool is signed in to, so there is no project to choose. */
+function noTenant(opts: { tenant?: string }): void {
+  if (opts.tenant) throw new Error('--tenant was taken out: keys belong to the project of your sign-in or API key.');
 }
 
 keysCmd
   .command('list')
-  .option('--tenant <id>', 'Tenant ID')
+  .description('List the keys')
   .option('--json', 'JSON output')
-  .action(async (opts) => {
-    const spinner = ora('Loading...').start();
-    try {
-      const { data } = await get<Record<string, unknown>[]>(`/admin/tenants/${tid(opts)}/keys`);
-      spinner.stop();
-      if (opts.json) {
-        printJson(data);
-        return;
-      }
-      printTable(Array.isArray(data) ? data : [], ['key_id', 'label', 'scopes', 'status', 'created_at']);
-    } catch (e) {
-      spinner.stop();
-      printError(String(e));
-    }
-  });
+  .addOption(oldOption('--tenant <id>'))
+  .action(
+    run(async (opts: { json?: boolean; tenant?: string }) => {
+      noTenant(opts);
+      const keys = await get<object[]>('/v1/keys');
+      if (opts.json) printJson(keys);
+      else printTable(keys, ['key_id', 'label', 'scopes', 'status', 'expires_at', 'created_at']);
+    }),
+  );
+
+/** Only the key goes to the standard output, so a script can keep it. */
+function showNew(key: { key_id: string }, token: string): void {
+  note(`Key ${key.key_id}. It is shown once, so store it now:`);
+  console.log(token);
+}
 
 keysCmd
   .command('create')
-  .option('--tenant <id>', 'Tenant ID')
-  .option('--name <n>', 'Key label')
-  .option('--scopes <s>', 'Scopes (comma-separated)', '*')
-  .action(async (opts) => {
-    const spinner = ora('Creating...').start();
-    try {
-      const { data } = await post<{ key: { key_id: string }; token: string }>(`/admin/tenants/${tid(opts)}/keys`, {
+  .description('Create a key and print it')
+  .requiredOption(
+    '--scopes <scopes>',
+    'read, write, schema, files, auth, ai (separated by commas), or "*" for everything',
+  )
+  .option('--name <name>', 'What the key is for')
+  .option('--expires <date>', 'When the key stops working, for example 2027-06-30')
+  .option('--ips <addresses>', 'Only accept the key from these addresses, separated by commas')
+  .addOption(oldOption('--tenant <id>'))
+  .action(
+    run(async (opts: { scopes: string; name?: string; expires?: string; ips?: string; tenant?: string }) => {
+      noTenant(opts);
+      const expires = opts.expires ? new Date(opts.expires) : undefined;
+      if (expires && Number.isNaN(expires.getTime())) throw new Error(`"${opts.expires}" is not a date.`);
+      const { key, token } = await post<{ key: { key_id: string }; token: string }>('/v1/keys', {
         label: opts.name,
-        scopes: opts.scopes.split(','),
+        scopes: list(opts.scopes),
+        expires_at: expires?.toISOString(),
+        ip_allowlist: opts.ips ? list(opts.ips) : undefined,
       });
-      spinner.stop();
-      printSuccess(`Key created: ${data.key.key_id}`);
-      console.log(`Token (shown once, store it now): ${data.token}`);
-    } catch (e) {
-      spinner.stop();
-      printError(String(e));
-    }
-  });
+      showNew(key, token);
+    }),
+  );
+
+keysCmd
+  .command('rotate <keyId>')
+  .description('Replace a key by a new one with the same access, and print it')
+  .action(
+    run(async (keyId: string) => {
+      const answer = await post<{ new_key: { key_id: string }; token: string }>(
+        `/v1/keys/${encodeURIComponent(keyId)}/rotate`,
+      );
+      showNew(answer.new_key, answer.token);
+    }),
+  );
 
 keysCmd
   .command('revoke <keyId>')
-  .option('--tenant <id>', 'Tenant ID')
-  .action(async (keyId, opts) => {
-    try {
-      await del(`/admin/tenants/${tid(opts)}/keys/${keyId}`);
+  .description('Stop a key from working')
+  .addOption(oldOption('--tenant <id>'))
+  .action(
+    run(async (keyId: string, opts: { tenant?: string }) => {
+      noTenant(opts);
+      await del(`/v1/keys/${encodeURIComponent(keyId)}`);
       printSuccess('Revoked.');
-    } catch (e) {
-      printError(String(e));
-    }
-  });
+    }),
+  );

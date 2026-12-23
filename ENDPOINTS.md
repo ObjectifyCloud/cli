@@ -1,71 +1,43 @@
 # API Endpoints
 
-> Endpoint map for **Objectify CLI**. Lists every API call this app makes.
-> **Total: 20 endpoints**
+> Every API call that the command line tool makes. All of them go through `src/api.ts`, except where noted.
 
-## Summary
+## Sign-in (`src/oauth.ts`)
 
-| Category | Count |
-|----------|:-----:|
-| Root | 1 |
-| `/owner/*` | 1 |
-| `/v1/object-types/*` | 3 |
-| `/v1/objects/*` | 5 |
-| `/v1/files/*` | 4 |
-| `/admin/tenants/*` | 5 |
-| `/admin/tenants/:tid/keys/*` | 3 |
+| Method | Path | Used by |
+|--------|------|---------|
+| GET | `/.well-known/oauth-authorization-server` | login, logout, refresh |
+| (browser) | `/oauth/authorize`, as discovery names it | login |
+| POST | `/oauth/token` | login, refresh |
+| POST | `/oauth/revoke` | logout, login over an older sign-in |
 
-## Root
+## Project
 
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| GET | `/health` | commands/health.ts | `get()` |
-
-## `/owner/*` -- Owner Auth
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| POST | `/owner/login` | commands/login.ts | `post()` |
-
-## `/v1/object-types/*` -- Schema
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| GET | `/v1/object-types` | commands/schema.ts | `get()` |
-| GET | `/v1/object-types/:typeId` | commands/schema.ts | `get()` |
-| POST | `/v1/object-types` | commands/schema.ts | `post()` |
-
-## `/v1/objects/*` -- Objects
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| GET | `/v1/objects/:typeId/list` | commands/objects.ts | `get()` |
-| GET | `/v1/objects/:typeId/:objectId` | commands/objects.ts | `get()` |
-| POST | `/v1/objects/:typeId` | commands/objects.ts | `post()` |
-| POST | `/v1/objects/:typeId/search` | commands/objects.ts | `post()` |
-| DELETE | `/v1/objects/:typeId/:objectId` | commands/objects.ts | `del()` |
-
-## `/v1/files/*` -- Files
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| POST | `/v1/files/search` | commands/files.ts | `post()` |
-| GET | `/v1/files/:fileId` | commands/files.ts | `get()` |
-| POST | `/v1/files/:fileId/signed-url` | commands/files.ts | `post()` |
-| DELETE | `/v1/files/:fileId` | commands/files.ts | `del()` |
-
-## `/admin/tenants/*` -- Tenants
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| GET | `/admin/tenants` | commands/tenants.ts | `get()` |
-| POST | `/admin/tenants` | commands/tenants.ts | `post()` |
-| GET | `/admin/tenants/:id` | commands/tenants.ts | `get()` |
-
-## `/admin/tenants/:tid/keys/*` -- API Keys
-
-| Method | Path | Source | Transport |
-|--------|------|--------|-----------|
-| GET | `/admin/tenants/:tid/keys` | commands/keys.ts | `get()` |
-| POST | `/admin/tenants/:tid/keys` | commands/keys.ts | `post()` |
-| DELETE | `/admin/tenants/:tid/keys/:keyId` | commands/keys.ts | `del()` |
+| Method | Path | Used by |
+|--------|------|---------|
+| GET | `/health` | health (no sign-in) |
+| GET | `/v1/object-types` | schema list, whoami, types, every command that takes a table |
+| POST | `/v1/object-types` | schema create |
+| GET | `/v1/object-types/:id/properties` | schema get, types |
+| GET | `/v1/setup` | schema pull |
+| POST | `/v1/setup/preview` | schema diff, schema push |
+| POST | `/v1/setup/apply` | schema push |
+| GET | `/v1/objects/:type/list` | records list |
+| POST | `/v1/objects/:type/search` | records search |
+| POST | `/v1/objects/:type` | records create |
+| GET, PATCH, DELETE | `/v1/objects/:type/:id` | records get, update, delete |
+| POST | `/v1/data/import` | import |
+| POST | `/v1/data/export` | export |
+| GET | `/v1/data/export/:id` | export |
+| POST | `/v1/files/search` | files list |
+| POST | `/v1/files/upload` | files upload, up to 25 MB |
+| POST | `/v1/files/uploads` | files upload, larger files |
+| PUT | `/v1/files/uploads/:id/parts/:n` | files upload, larger files |
+| POST | `/v1/files/uploads/:id/complete` | files upload, larger files |
+| DELETE | `/v1/files/uploads/:id` | files upload, when it stops |
+| GET, PATCH, DELETE | `/v1/files/:id` | files get, upload (folder of a larger file), delete |
+| POST | `/v1/files/:id/signed-url` | files download |
+| GET, POST | `/v1/keys` | keys list, create |
+| POST | `/v1/keys/:id/rotate` | keys rotate |
+| DELETE | `/v1/keys/:id` | keys revoke |
+| GET | `/v1/request-logs` | logs |

@@ -1,25 +1,31 @@
 import { Command } from 'commander';
-import { setBaseUrl, getBaseUrl } from '../config.js';
-import { printSuccess, printError } from '../utils/output.js';
+import { getBaseUrl, setBaseUrl } from '../config.js';
+import { run } from '../run.js';
+import { printSuccess } from '../utils/output.js';
 
-export const configCmd = new Command('config').description('Manage CLI configuration');
+export const configCmd = new Command('config').description('Settings of this tool');
+
+const checkKey = (key: string) => {
+  if (key !== 'base-url') throw new Error(`There is no setting "${key}". There is one: base-url`);
+};
 
 configCmd
   .command('set <key> <value>')
-  .description('Set a config value (base-url)')
-  .action((key, value) => {
-    if (key === 'base-url') {
+  .description('Change a setting (base-url)')
+  .action(
+    run((key: string, value: string) => {
+      checkKey(key);
       setBaseUrl(value);
       printSuccess(`Base URL set to ${value}`);
-    } else {
-      printError(`Unknown config key: ${key}. Available: base-url`);
-    }
-  });
+    }),
+  );
 
 configCmd
   .command('get <key>')
-  .description('Get a config value')
-  .action((key) => {
-    if (key === 'base-url') console.log(getBaseUrl());
-    else printError(`Unknown config key: ${key}`);
-  });
+  .description('Show a setting (base-url)')
+  .action(
+    run((key: string) => {
+      checkKey(key);
+      console.log(getBaseUrl());
+    }),
+  );

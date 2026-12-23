@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** 18 or newer
+- **Node.js** 20.3 or newer
 - **npm**
 
 ## Local Setup
