@@ -6,8 +6,11 @@
 
 /** A column as GET /v1/object-types/:id/properties returns it. */
 export interface ColumnInfo {
+  property_id?: string;
   name: string;
   data_type: string;
+  /** What a lookup or total holds, for example `currency`. */
+  result_type?: string | null;
   is_required?: number | boolean | null;
   is_unique?: number | boolean | null;
   default_value?: unknown;
@@ -58,7 +61,18 @@ function parsed(json: string | null | undefined): Record<string, unknown> {
   }
 }
 
-function typeOf(column: ColumnInfo): string {
+/** Worked out when a record is read, so nobody can write them. */
+const CALCULATED = ['lookup', 'rollup', 'formula'];
+
+function typeOf(column: ColumnInfo, columns: ColumnInfo[]): string {
+  if (column.data_type === 'formula') return 'string | number | boolean';
+  if (CALCULATED.includes(column.data_type)) {
+    const result = typeOf({ name: column.name, data_type: column.result_type ?? '' }, []);
+    const link = columns.find((c) => c.property_id && c.property_id === column.settings?.relation_property_id);
+    // Through a link that can hold several records a lookup is the list of their values; a total is one value.
+    const several = column.data_type === 'lookup' && link?.settings?.multiple;
+    return several && result !== 'unknown' ? `${result}[]` : result;
+  }
   const rules = { ...parsed(column.settings_json), ...parsed(column.validation_json), ...column.settings };
   // A link to another table holds the id of that record, or a list of ids.
   if (column.data_type === 'relation') {
@@ -104,9 +118,10 @@ export function tableTypes(tables: TableInfo[]): string {
     const fields = [...columns].sort(byName).map((column) => {
       // A column with a default may be left out when a record is made. Other columns can be empty on any record.
       const required = Boolean(column.is_required) && (column.default_value ?? null) === null;
-      const note = `${column.data_type.replace(/[^\w -]/g, '')}${column.is_unique ? ', unique' : ''}`;
-      const value = typeOf(column);
-      return `  /** ${note} */\n  ${key(column.name)}${required ? '' : '?'}: ${value}${required || value === 'unknown' ? '' : ' | null'};\n`;
+      const readOnly = CALCULATED.includes(column.data_type);
+      const note = `${column.data_type.replace(/[^\w -]/g, '')}${column.is_unique ? ', unique' : ''}${readOnly ? ', read-only' : ''}`;
+      const value = typeOf(column, columns);
+      return `  /** ${note} */\n  ${readOnly ? 'readonly ' : ''}${key(column.name)}${required ? '' : '?'}: ${value}${required || value === 'unknown' ? '' : ' | null'};\n`;
     });
     return `export interface ${type} {\n${fields.join('')}}\n`;
   });
