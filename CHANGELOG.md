@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - `schema get` takes a table name and shows the columns.
 - Needs Node.js 20.3 or later.
 
+### Fixed
+
+- `health` failed against every API.
+
 ### Removed
 
 - `tenants`, `login --email`, `login --admin-key`, `schema export` and `keys --tenant`. None of them worked with a project. Each now says what to use.

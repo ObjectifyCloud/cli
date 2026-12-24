@@ -8,7 +8,10 @@ export const healthCmd = new Command('health').description('Check that the API a
   run(async () => {
     const start = Date.now();
     // Needs no sign-in, and says at once when something is wrong.
-    const { data } = await createSender({ baseUrl: getBaseUrl(), maxRetries: 0 })<{ status: string }>('GET', '/health');
-    printSuccess(`${getBaseUrl()} — ${data.status} (${Date.now() - start}ms)`);
+    const answer = await createSender({ baseUrl: getBaseUrl(), maxRetries: 0 })('GET', '/health');
+    // Unlike every other answer, this one is not wrapped in `data`.
+    const { status } = answer as unknown as { status?: string };
+    if (!status) throw new Error(`${getBaseUrl()} answers, but it is not the Objectify API.`);
+    printSuccess(`${getBaseUrl()} — ${status} (${Date.now() - start}ms)`);
   }),
 );

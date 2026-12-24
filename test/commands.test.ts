@@ -377,11 +377,19 @@ describe('other commands', () => {
 
   it('health needs no sign-in', async () => {
     vi.stubEnv('OBJECTIFY_API_KEY', '');
-    answers({ 'GET /health': { status: 'ok' } });
+    // The one answer of the API that is not wrapped in `data`.
+    answers({ 'GET /health': Response.json({ status: 'ok', service: 'object', version: '1.0.0' }) });
     const { out, code } = await objectify('health');
     expect(out).toContain('http://api.test — ok');
     expect(code).toBe(0);
     expect(seen[0].headers.has('Authorization')).toBe(false);
+  });
+
+  it('health says so when something else answers at the address', async () => {
+    answers({ 'GET /health': { hello: 'world' } });
+    const { err, code } = await objectify('health');
+    expect(err).toContain('it is not the Objectify API');
+    expect(code).toBe(1);
   });
 
   it('whoami checks that the sign-in works', async () => {
