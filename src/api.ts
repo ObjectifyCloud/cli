@@ -1,83 +1,59 @@
-import { createObjectifyClient, ApiError } from '@objectify/sdk';
-import type { ObjectifyClient } from '@objectify/sdk';
-import { getBaseUrl, getToken } from './config.js';
+import { getBaseUrl, getGivenKey } from './config.js';
+import { savedToken } from './oauth.js';
+import { createSender, errorFrom, sendWithRetry, type SendInit } from './sdk/http.js';
+import { note } from './utils/output.js';
 
-export { ApiError };
-export type { ObjectifyClient };
+type Query = Record<string, string | number | undefined>;
 
-export interface ApiResponse<T = unknown> {
-  ok: boolean;
-  status: number;
-  data: T;
+async function token(): Promise<string> {
+  const found = getGivenKey()?.token ?? (await savedToken());
+  if (!found) throw new Error('You are not signed in. Run `objectify login`, or set OBJECTIFY_API_KEY to an API key.');
+  return found;
 }
 
-let _client: ObjectifyClient | null = null;
+const onRetry = (attempt: number) => note(`The API did not answer. Trying again (${attempt})...`);
 
-export function getClient(): ObjectifyClient {
-  if (!_client) {
-    _client = createObjectifyClient({
-      baseUrl: getBaseUrl(),
-      bearerToken: getToken() ?? undefined,
-      maxRetries: 0,
-    });
+/** Every call to the project API: signed in, sent again when that is safe, and its answer without the envelope. */
+export const send = <T = unknown>(method: string, path: string, init?: SendInit) =>
+  createSender({ baseUrl: getBaseUrl(), getToken: token, onRetry })<T>(method, path, init);
+
+export const get = async <T = unknown>(path: string, query?: Query) => (await send<T>('GET', path, { query })).data;
+export const post = async <T = unknown>(path: string, body?: unknown) => (await send<T>('POST', path, { body })).data;
+export const patch = async <T = unknown>(path: string, body?: unknown) => (await send<T>('PATCH', path, { body })).data;
+export const del = async (path: string): Promise<void> => void (await send('DELETE', path));
+
+/** An answer that is a file, not JSON in the API's envelope. */
+export async function getFile(path: string): Promise<Response> {
+  const request = new Request(getBaseUrl() + path, { headers: { Authorization: `Bearer ${await token()}` } });
+  const response = await sendWithRetry(request, { onRetry, timeout: 10 * 60_000 });
+  if (!response.ok) throw await errorFrom(response);
+  return response;
+}
+
+/** Every row of a list that answers in pages of at most 500. */
+export async function getAll<T>(path: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, pagination } = await send<T[]>('GET', path, { query: { limit: 500, offset: rows.length } });
+    rows.push(...data);
+    if (!pagination?.has_more || data.length === 0) return rows;
   }
-  return _client;
 }
 
-export function resetClient(): void {
-  _client = null;
+export interface Table {
+  object_type_id: string;
+  name: string;
+  created_at: string;
 }
 
-export async function api<T = unknown>(
-  method: string,
-  path: string,
-  options?: {
-    body?: unknown;
-    query?: Record<string, string | number | undefined>;
-    baseUrl?: string;
-    token?: string;
-  },
-): Promise<ApiResponse<T>> {
-  const base = (options?.baseUrl || getBaseUrl()).replace(/\/$/, '');
-  let url = `${base}${path}`;
+export const getTables = () => getAll<Table>('/v1/object-types');
 
-  if (options?.query) {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(options.query)) {
-      if (v !== undefined) params.set(k, String(v));
-    }
-    const qs = params.toString();
-    if (qs) url += `?${qs}`;
-  }
-
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const token = options?.token || getToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  const init: RequestInit = { method, headers, signal: AbortSignal.timeout(30_000) };
-  if (options?.body !== undefined) init.body = JSON.stringify(options.body);
-
-  const res = await fetch(url, init);
-  const json = res.status === 204 ? null : await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const envelope = json as Record<string, unknown> | null;
-    const err = (typeof envelope?.error === 'object' && envelope?.error !== null ? envelope.error : {}) as Record<
-      string,
-      string
-    >;
-    const code = err.code || 'HTTP_ERROR';
-    const message = err.message || (envelope?.message as string) || `HTTP ${res.status}`;
-    throw new ApiError(res.status, code, message);
-  }
-
-  const envelope = json as { success?: boolean; data?: T } | null;
-  const data = (envelope?.data !== undefined ? envelope.data : json) as T;
-  return { ok: true, status: res.status, data };
+/** A table by its name or its id. */
+export async function getTable(nameOrId: string): Promise<Table> {
+  const tables = await getTables();
+  const table = tables.find((t) => t.name === nameOrId) ?? tables.find((t) => t.object_type_id === nameOrId);
+  if (table) return table;
+  throw new Error(
+    `There is no table "${nameOrId}". Tables here: ${tables.map((t) => t.name).join(', ') || 'none yet'}`,
+  );
 }
-
-export const get = <T = unknown>(path: string, query?: Record<string, string | number | undefined>) =>
-  api<T>('GET', path, { query });
-export const post = <T = unknown>(path: string, body?: unknown) => api<T>('POST', path, { body });
-export const patch = <T = unknown>(path: string, body?: unknown) => api<T>('PATCH', path, { body });
-export const del = <T = unknown>(path: string) => api<T>('DELETE', path);

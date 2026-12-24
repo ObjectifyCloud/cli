@@ -1,10 +1,10 @@
 # Objectify CLI
 
-> Command-line interface for the Objectify Objects Platform API. Lets users authenticate, manage object types/objects, tenants, files, and API keys from the terminal.
+> Command-line interface for the Objectify Objects Platform API. Works on one project: tables as a file, TypeScript types, records, import and export, files, keys and logs.
 
 **Package:** `@objectify/cli`
 **Type:** Node.js CLI (ESM)
-**Stack:** Commander.js, Chalk, Ora, Conf, @objectify/sdk
+**Stack:** Commander.js, Chalk, Ora, Conf
 
 ---
 
@@ -12,19 +12,17 @@
 
 ```
 src/
-  index.ts          # Entry point — registers all commands via Commander
-  api.ts            # API client wrapper (uses @objectify/sdk)
-  config.ts         # Conf-based credential/config storage
-  utils/output.ts   # Table/JSON formatting helpers
-  commands/
-    login.ts        # Auth — email/password, API key, admin key
-    config.ts       # Set base URL and other settings
-    health.ts       # API health check
-    schema.ts       # Object type CRUD (list, get, create, export)
-    objects.ts      # Object CRUD + search
-    tenants.ts      # Tenant management (list, create, get, switch)
-    files.ts        # File operations (list, get, download, delete)
-    keys.ts         # API key management (list, create, revoke)
+  index.ts          # Entry point: runs program.ts
+  program.ts        # All commands, and --api-key
+  config.ts         # Settings and the saved sign-in (Conf, file mode 0600), environment variables
+  oauth.ts          # Sign-in through the browser (PKCE, loopback), refresh with a lock, revoke
+  api.ts            # Calls to /v1: signed in, retried, without the envelope; tables by name
+  run.ts            # Wraps every command: explains an error and exits with 1
+  sdk/              # Copies of api/sdk/{http,upload,table-types}.ts. Never edit them here
+  utils/            # Output, prompt, browser, commands that were taken out
+  commands/         # One file per command
+test/
+  helpers.ts        # objectify(...args) runs the tool against a stand-in for the API
 ```
 
 ---
@@ -43,10 +41,14 @@ npm run lint                       # ESLint
 
 ## Key Patterns
 
-- All commands support `--json` for machine-readable output
-- Credentials stored locally via `conf` (XDG-compliant config dir)
-- Three auth modes: owner email/password, API key, admin key
-- Uses `@objectify/sdk` from `file:../api/sdk` (monorepo link)
+- Wrap every action in `run()`. Throw an `Error` with what to do; never call `process.exit`.
+- Data goes to the standard output (`printTable`, `printJson`, `writeOut`), messages to the standard error (`note`), so
+  output can be piped.
+- Only `/v1` and `/oauth` routes. A sign-in or a key belongs to one project, so nothing asks for a project.
+- A refresh token works once. Refresh only through `savedToken()`, which takes a lock over all running commands.
+- `src/sdk` is a copy. Change `api/sdk` first, then copy; `test/sdk-copy.test.ts` compares them when `../api/sdk` or
+  `OBJECTIFY_SDK_DIR` is there. Once the vendored `@objectify/sdk` tarball exports these, import them from it instead.
+- When a command calls another route, add it to `ENDPOINTS.md`.
 
 ---
 

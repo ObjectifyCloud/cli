@@ -1,7 +1,7 @@
 {
   "name": "@objectify/cli",
   "version": "0.1.0",
-  "description": "CLI for the Objectify multi-tenant Objects Platform API",
+  "description": "Command line tool for Objectify projects",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -18,7 +18,7 @@
     "cloudflare"
   ],
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.3.0"
   },
   "bin": {
     "objectify": "./dist/index.js"
