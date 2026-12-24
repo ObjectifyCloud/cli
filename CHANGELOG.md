@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - `--api-key`, `OBJECTIFY_API_KEY` and `OBJECTIFY_API_URL` for one command, and `OBJECTIFY_CONFIG_DIR` for a second sign-in.
 - `schema pull`, `schema diff` and `schema push`: the tables, columns and policies of a project as a file.
 - `types`: TypeScript types for all tables.
-- `import` and `export`: records as CSV or JSON.
+- `import` and `export`: records as CSV or JSON. An import runs in the background, takes as many rows as the plan allows, and can update records that exist (`--match`).
 - `records update`, `files upload` (large files too), `keys rotate` and `logs`.
 - Tables can be given by name, not only by id.
 - Requests are repeated when the API is busy, without writing twice.

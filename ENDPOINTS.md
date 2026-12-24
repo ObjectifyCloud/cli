@@ -26,11 +26,13 @@
 | POST | `/v1/objects/:type/search` | records search |
 | POST | `/v1/objects/:type` | records create |
 | GET, PATCH, DELETE | `/v1/objects/:type/:id` | records get, update, delete |
-| POST | `/v1/data/import` | import |
+| POST | `/v1/data/imports` | import |
+| GET | `/v1/data/imports/:id` | import, while it waits |
+| GET | `/v1/data/imports/:id/errors` | import, when rows failed |
 | POST | `/v1/data/export` | export |
 | GET | `/v1/data/export/:id` | export |
 | POST | `/v1/files/search` | files list |
-| POST | `/v1/files/upload` | files upload, up to 25 MB |
+| POST | `/v1/files/upload` | files upload and import, up to 25 MB |
 | POST | `/v1/files/uploads` | files upload, larger files |
 | PUT | `/v1/files/uploads/:id/parts/:n` | files upload, larger files |
 | POST | `/v1/files/uploads/:id/complete` | files upload, larger files |

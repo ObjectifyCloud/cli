@@ -62,7 +62,7 @@ signed in.
 | `schema push <file>` | Change the project to match the file. Asks first, unless you add `--yes` |
 | `types` | Write TypeScript types for all tables. `--output <file>` saves them |
 | `records list\|search\|get\|create\|update\|delete` | Work with records. Give the table by its name or its id |
-| `import <table> <file>` | Add the rows of a `.csv` or `.json` file |
+| `import <table> <file>` | Add the rows of a CSV, JSON or JSON-lines file. `--match <column>` updates records that exist |
 | `export <table>` | Save the records as CSV or JSON. `--output <file>`, `--since <date>` |
 | `files list\|get\|upload\|download\|delete` | Work with files. `upload` takes large files too |
 | `keys list\|create\|rotate\|revoke` | API keys of the project |
@@ -97,9 +97,12 @@ objectify types | diff - objectify.d.ts
 
 ### Importing
 
-The first line of a CSV holds the column names. A file is sent in parts of 800 rows, and the API takes 20 parts an hour. When
-an import stops half way, the tool says how to go on: `--from-row 16001`. Rows that are refused are listed with the reason,
-and the command then exits with 1.
+The first line of a CSV holds the column names. The file is uploaded and imported in the background, so it may hold as many
+rows as your plan imports at once. `--match email` updates the records that have the same value in that unique column, and
+`--skip-existing` leaves those alone. Rows that fail do not stop the others: the first reasons are shown, `--failed <file>`
+saves all of those rows with the reason, and the command exits with 1. Put them right and import that file.
+
+An API key that is limited to some tables cannot import files.
 
 ## License
 

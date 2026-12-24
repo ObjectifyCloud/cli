@@ -182,54 +182,70 @@ describe('records', () => {
 });
 
 describe('import', () => {
-  const IMPORT = 'POST /v1/data/import';
-
-  it('sends a CSV in parts, each with the header, and does not cut a value in two', async () => {
-    answers({ [IMPORT]: ({ text }: { text: string }) => ({ imported: text.split('\nrow').length - 1, errors: [] }) });
-    const rows = Array.from({ length: 900 }, (_, i) => (i === 799 ? 'row799,"two\nlines"' : `row${i},x`));
-    const { out, code } = await objectify('import', 'customers', file('c.csv', `\uFEFFname,note\r\n${rows.join('\r\n')}\r\n`));
+  const job = (more: object) => ({
+    import_id: 'imp_1',
+    status: 'completed',
+    total_rows: 3,
+    processed_rows: 3,
+    created: 0,
+    updated: 0,
+    unchanged: 0,
+    skipped: 0,
+    failed: 0,
+    ignored_columns: [],
+    error: null,
+    ...more,
+  });
+  const imported = (last: object) => {
+    let asked = 0;
+    answers({
+      'POST /v1/files/upload': { file_id: 'f1' },
+      'POST /v1/data/imports': job({ status: 'pending', total_rows: null, processed_rows: 0 }),
+      'GET /v1/data/imports/imp_1': () => (++asked === 1 ? job({ status: 'running', processed_rows: 1 }) : job(last)),
+    });
+  };
+  it('uploads the file, starts the import and waits until it is done', async () => {
+    imported({ created: 2, updated: 1, ignored_columns: ['Notes'] });
+    const path = file('c.csv', 'name,Notes\nAda,x\n');
+    const { out, err, code } = await objectify('import', 'customers', path, '--match', 'email');
     expect(code).toBe(0);
-    expect(out).toContain('Imported 900 rows into customers');
-    const parts = seen.filter((s) => s.path === '/v1/data/import');
-    expect(parts.map((p) => p.text.split('\n').length - 1)).toEqual([799, 102]);
-    for (const part of parts) {
-      expect(part.text.startsWith('name,note\nrow')).toBe(true);
-      expect(part.headers.get('Content-Type')).toBe('text/csv');
-      expect(part.headers.get('X-Object-Type-Id')).toBe('t1');
-    }
-    expect(parts[1].text).toContain('row799,"two\nlines"');
+    expect(out).toContain('into customers: 2 added, 1 updated');
+    expect(err).toContain('Left out, the table has no such column: Notes');
+    expect(seen.find((s) => s.path === '/v1/files/upload')!.text).toContain('name,Notes\nAda,x');
+    expect(seen.find((s) => s.path === '/v1/data/imports')!.body).toEqual({
+      object_type_id: 't1',
+      file_id: 'f1',
+      match_on: 'email',
+      delete_file: true,
+    });
+    expect(seen.filter((s) => s.path === '/v1/data/imports/imp_1')).toHaveLength(2);
   });
 
-  it('names refused rows by their place in the file', async () => {
-    const data = Array.from({ length: 801 }, (_, i) => ({ n: i }));
-    answers({
-      [IMPORT]: ({ body }: { body: { data: unknown[] } }) =>
-        body.data.length === 1
-          ? { imported: 0, errors: [{ row: 1, error: 'n is not a word' }] }
-          : { imported: 800, errors: [] },
-    });
-    const { err, code } = await objectify('import', 'customers', file('c.json', JSON.stringify(data)));
-    expect(err).toContain('Row 801: n is not a word');
-    expect(err).toContain('Imported 800 rows. 1 were refused');
-    expect(code).toBe(1);
-  });
-
-  it('says where to go on when it stops half way, and can go on there', async () => {
-    let calls = 0;
-    answers({
-      [IMPORT]: ({ body }: { body: { data: unknown[] } }) =>
-        ++calls === 2
-          ? fail(400, 'VALIDATION_ERROR', 'Maximum 20 imports per hour. Try again later.')
-          : { imported: body.data.length, errors: [] },
-    });
-    const path = file('c.json', JSON.stringify(Array.from({ length: 1000 }, (_, n) => ({ n }))));
+  it('says which rows failed and why, or saves them, and exits with 1', async () => {
+    const errors = 'import_row,import_error,name,age\n2,"Column \'age\' must be a number, not ""x""",Bob,x\n7,No name,,4\n';
+    imported({ status: 'partial', created: 1, failed: 2 });
+    answers({ 'GET /v1/data/imports/imp_1/errors': () => new Response(errors) });
+    const path = file('c.csv', 'name,age\n');
     const { err, code } = await objectify('import', 'customers', path);
-    expect(err).toContain('--from-row 801');
-    expect(err).toContain('Maximum 20 imports per hour');
+    expect(err).toContain('Row 2: Column \'age\' must be a number, not "x"');
+    expect(err).toContain('Row 7: No name');
+    expect(err).toContain('2 rows failed. The others: 1 added.');
     expect(code).toBe(1);
 
-    expect((await objectify('import', 'customers', path, '--from-row', '801')).out).toContain('Imported 200 rows');
-    expect(seen.at(-1)!.body.data[0]).toEqual({ n: 800 });
+    imported({ status: 'partial', created: 1, failed: 2 });
+    const saved = join(dir, 'failed.csv');
+    expect((await objectify('import', 'customers', path, '--failed', saved)).err).toContain(`to ${saved}`);
+    expect(readFileSync(saved, 'utf8')).toBe(errors);
+  });
+
+  it('says why an import that stopped did', async () => {
+    imported({ status: 'failed', error: 'The file has 12,000 rows. Your plan imports 10,000 at once.' });
+    const { err, code } = await objectify('import', 'customers', file('c.csv', 'name\n'));
+    expect(err).toContain('Your plan imports 10,000 at once. (nothing to add)');
+    expect(code).toBe(1);
+    expect((await objectify('import', 'customers', file('c.csv', 'name\n'), '--skip-existing')).err).toContain(
+      '--skip-existing goes with --match',
+    );
   });
 });
 
